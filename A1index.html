@@ -1,0 +1,604 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>A1 Cleaning Services</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: Arial, sans-serif; background: #f0f6fc; color: #1a1a2e; }
+    #app { max-width: 1400px; margin: 0 auto; padding: 1rem; }
+
+    .header-bar { background: #0f3b70; color: white; padding: 1rem 1.5rem; border-radius: 10px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 1rem; }
+    .header-bar h1 { font-size: 1.4rem; }
+    .button-group { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+
+    .btn { padding: 0.4rem 0.9rem; border: none; border-radius: 6px; cursor: pointer; font-size: 0.85rem; font-weight: bold; }
+    .btn-primary { background: #1d6fa4; color: white; }
+    .btn-success { background: #24963f; color: white; }
+    .btn-warning { background: #e6a817; color: #1a1a1a; }
+    .btn-danger  { background: #dc2626; color: white; }
+    .btn-info    { background: #0891b2; color: white; }
+    .btn-purple  { background: #7c3aed; color: white; }
+    .btn-sm { padding: 0.2rem 0.5rem; font-size: 0.75rem; }
+
+    .summary-row { display: flex; gap: 1rem; margin-bottom: 1rem; flex-wrap: wrap; }
+    .summary-card { background: white; border-radius: 8px; padding: 1rem 1.5rem; flex: 1; min-width: 140px; box-shadow: 0 1px 4px rgba(0,0,0,0.08); }
+    .summary-card h4 { font-size: 0.85rem; color: #666; margin-bottom: 0.3rem; }
+
+    .week-nav { display: flex; align-items: center; justify-content: space-between; margin: 1rem 0; gap: 1rem; }
+
+    table { width: 100%; border-collapse: collapse; background: white; border-radius: 8px; overflow: hidden; box-shadow: 0 1px 4px rgba(0,0,0,0.08); margin-bottom: 1rem; }
+    th { background: #0f3b70; color: white; padding: 0.6rem 0.4rem; font-size: 0.85rem; }
+    td { border: 1px solid #e0e8f0; padding: 0.3rem; vertical-align: top; font-size: 0.85rem; }
+
+    .job-block { border-radius: 6px; padding: 0.35rem 0.5rem; margin-bottom: 0.3rem; font-size: 0.8rem; }
+    .job-paid   { background: #d1fae5; border-left: 3px solid #24963f; }
+    .job-unpaid { background: #fee2e2; border-left: 3px solid #dc2626; }
+
+    .month-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin-bottom: 1rem; }
+    .month-day-header { background: #0f3b70; color: white; text-align: center; padding: 0.4rem; font-size: 0.8rem; border-radius: 4px; }
+    .month-day { background: white; border-radius: 6px; padding: 0.4rem; min-height: 80px; font-size: 0.8rem; box-shadow: 0 1px 3px rgba(0,0,0,0.07); }
+    .other-month { opacity: 0.4; }
+
+    .modal { position: fixed; inset: 0; background: rgba(0,0,0,0.5); display: flex; align-items: center; justify-content: center; z-index: 1000; }
+    .modal-content { background: white; border-radius: 10px; padding: 1.5rem; width: 100%; max-width: 480px; max-height: 90vh; overflow-y: auto; display: flex; flex-direction: column; gap: 0.6rem; }
+    .modal-content h3 { margin-bottom: 0.3rem; }
+    .modal-content input,
+    .modal-content select,
+    .modal-content textarea { width: 100%; padding: 0.5rem; border: 1px solid #ccc; border-radius: 6px; font-size: 0.9rem; }
+
+    .form-row { display: flex; gap: 0.6rem; }
+    .form-col { flex: 1; }
+
+    .password-screen { max-width: 340px; margin: 6rem auto; background: white; padding: 2rem; border-radius: 10px; text-align: center; box-shadow: 0 2px 12px rgba(0,0,0,0.1); display: flex; flex-direction: column; gap: 0.8rem; }
+    .password-screen input { padding: 0.6rem; border: 1px solid #ccc; border-radius: 6px; font-size: 1rem; width: 100%; }
+
+    h3 { margin: 1rem 0 0.5rem; }
+  </style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+
+var SETTINGS = {
+  startHour: 8,
+  endHour: 20,
+  ROLL_AHEAD_MONTHS: 3,
+  PASSWORD: "clean2026"
+};
+
+var REPEAT_INTERVALS = { weekly: 7, fortnightly: 14, monthly: 28 };
+var BLANK_JOB    = { clientId:'', date:'', time:'', duration:1, price:'', method:'Cash', paid:false, notes:'', repeat:'none' };
+var BLANK_CLIENT = { name:'', address:'', phone:'', email:'', notes:'' };
+
+// Parse a YYYY-MM-DD string as LOCAL date (avoids UTC timezone shifting day back)
+function parseLocal(d) {
+  var parts = d.split('-');
+  return new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+}
+function formatDate(d) {
+  return parseLocal(d).toLocaleDateString('en-GB');
+}
+function formatTime(h, m) {
+  return String(h).padStart(2,'0') + ':' + String(m).padStart(2,'0');
+}
+function addDays(d, days) {
+  var dt = parseLocal(d);
+  dt.setDate(dt.getDate() + days);
+  return dt.getFullYear() + '-' + String(dt.getMonth()+1).padStart(2,'0') + '-' + String(dt.getDate()).padStart(2,'0');
+}
+function addMonths(d, months) {
+  var dt = parseLocal(d);
+  dt.setMonth(dt.getMonth() + months);
+  return dt.getFullYear() + '-' + String(dt.getMonth()+1).padStart(2,'0') + '-' + String(dt.getDate()).padStart(2,'0');
+}
+function newId() {
+  return String(Date.now()) + '-' + String(Math.floor(Math.random() * 1000000));
+}
+function cloneObj(obj) {
+  return JSON.parse(JSON.stringify(obj));
+}
+function todayMonday() {
+  var d = new Date();
+  d.setDate(d.getDate() - d.getDay() + 1);
+  return toYMD(d);
+}
+function toYMD(dt) {
+  return dt.getFullYear() + '-' + String(dt.getMonth()+1).padStart(2,'0') + '-' + String(dt.getDate()).padStart(2,'0');
+}
+function getMonthDays(y, m) {
+  var first = new Date(y, m, 1);
+  var start = new Date(first);
+  start.setDate(1 - first.getDay() + (first.getDay() === 0 ? -6 : 1));
+  var days = [];
+  for (var i = 0; i < 42; i++) {
+    var d = new Date(start);
+    d.setDate(start.getDate() + i);
+    days.push({ date: toYMD(d), current: d.getMonth() === m });
+  }
+  return days;
+}
+
+var TIME_SLOTS = [];
+for (var i = 0; i < (SETTINGS.endHour - SETTINGS.startHour) * 2; i++) {
+  TIME_SLOTS.push({ hour: SETTINGS.startHour + Math.floor(i/2), mins: i%2===0 ? 0 : 30 });
+}
+
+// Load state — fix any old float IDs on load
+function loadJobs() {
+  var jobs = JSON.parse(localStorage.getItem('squeaky_jobs') || '[]');
+  return jobs.map(function(j) {
+    j.id = String(j.id);
+    return j;
+  });
+}
+function loadClients() {
+  var clients = JSON.parse(localStorage.getItem('squeaky_clients') || '[]');
+  return clients.map(function(c) {
+    c.id = String(c.id);
+    return c;
+  });
+}
+
+var state = {
+  authenticated: false,
+  inputPass: '',
+  clients: loadClients(),
+  jobs: loadJobs(),
+  view: 'week',
+  weekStart: todayMonday(),
+  month: { y: new Date().getFullYear(), m: new Date().getMonth() },
+  showJobForm: false,
+  showClientForm: false,
+  editingJob: null,
+  editingClient: null,
+  jobForm: cloneObj(BLANK_JOB),
+  clientForm: cloneObj(BLANK_CLIENT)
+};
+
+function saveState() {
+  localStorage.setItem('squeaky_clients', JSON.stringify(state.clients));
+  localStorage.setItem('squeaky_jobs', JSON.stringify(state.jobs));
+  render();
+}
+
+function checkPassword() {
+  if (state.inputPass === SETTINGS.PASSWORD) {
+    state.authenticated = true;
+    state.inputPass = '';
+    saveState();
+  } else {
+    alert('Wrong password. Try: clean2026');
+  }
+}
+
+function wipeAllData() {
+  if (confirm('Are you sure you want to delete ALL clients and jobs? This cannot be undone.')) {
+    if (confirm('Last chance — this will permanently delete everything. Continue?')) {
+      state.clients = [];
+      state.jobs = [];
+      saveState();
+    }
+  }
+}
+
+function exportData() {
+  var json = JSON.stringify({ clients: state.clients, jobs: state.jobs }, null, 2);
+  // iPhone Safari fix: show the data in a popup so user can copy/save it
+  var isIphone = /iPhone|iPad|iPod/i.test(navigator.userAgent);
+  if (isIphone) {
+    var win = window.open('', '_blank');
+    if (win) {
+      win.document.write('<html><head><title>Squeaky Backup</title></head><body>' +
+        '<p style="font-family:Arial;padding:1rem;color:#333">Long-press the text below and tap <strong>Select All</strong> then <strong>Copy</strong>. ' +
+        'Paste it into Notes or email it to yourself to save.</p>' +
+        '<textarea style="width:95%;height:80vh;font-size:0.7rem;padding:0.5rem" readonly>' + json + '</textarea>' +
+        '</body></html>');
+      win.document.close();
+    }
+  } else {
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([json], {type:'application/json'}));
+    a.download = 'squeaky-backup-' + new Date().toISOString().slice(0,10) + '.json';
+    a.click();
+  }
+}
+
+function importData(e) {
+  var reader = new FileReader();
+  reader.onload = function(ev) {
+    try {
+      var data = JSON.parse(ev.target.result);
+      if (confirm('Replace all current data with this backup?')) {
+        state.clients = data.clients.map(function(c){ c.id=String(c.id); return c; });
+        state.jobs    = data.jobs.map(function(j){ j.id=String(j.id); return j; });
+        saveState();
+      }
+    } catch(err) {
+      alert('Invalid backup file.');
+    }
+  };
+  reader.readAsText(e.target.files[0]);
+}
+
+// ── Clients ──────────────────────────────────────────────────────────────────
+
+function saveClient() {
+  var f = state.clientForm;
+  if (!f.name.trim() || !f.address.trim() || !f.phone.trim()) {
+    alert('Name, Address and Phone are required.');
+    return;
+  }
+  if (state.editingClient) {
+    var eid = state.editingClient.id;
+    state.clients = state.clients.map(function(c) {
+      return c.id === eid ? Object.assign({}, f, {id: eid}) : c;
+    });
+  } else {
+    var nc = Object.assign({}, f, {id: newId()});
+    state.clients.push(nc);
+  }
+  state.showClientForm = false;
+  state.editingClient  = null;
+  state.clientForm     = cloneObj(BLANK_CLIENT);
+  saveState();
+}
+
+function editClient(clientId) {
+  var client = null;
+  for (var i = 0; i < state.clients.length; i++) {
+    if (state.clients[i].id === clientId) { client = state.clients[i]; break; }
+  }
+  if (!client) return;
+  state.editingClient  = client;
+  state.clientForm     = cloneObj(client);
+  state.showClientForm = true;
+  saveState();
+}
+
+function deleteClient(clientId) {
+  var client = null;
+  for (var i = 0; i < state.clients.length; i++) {
+    if (state.clients[i].id === clientId) { client = state.clients[i]; break; }
+  }
+  var name = client ? client.name : 'this client';
+  var hasJobs = state.jobs.some(function(j){ return j.clientId === clientId; });
+  var msg = 'Delete ' + name + '?';
+  if (hasJobs) msg += ' This will also delete all their jobs.';
+  if (confirm(msg)) {
+    state.clients = state.clients.filter(function(c){ return c.id !== clientId; });
+    if (hasJobs) state.jobs = state.jobs.filter(function(j){ return j.clientId !== clientId; });
+    saveState();
+  }
+}
+
+// ── Jobs ─────────────────────────────────────────────────────────────────────
+
+function saveJob() {
+  var f = state.jobForm;
+  if (!f.clientId || !f.date || !f.time || !f.price) {
+    alert('Client, Date, Time and Price are all required.');
+    return;
+  }
+  var numericPrice = Number(f.price);
+  if (isNaN(numericPrice) || numericPrice <= 0) {
+    alert('Please enter a valid price above 0.');
+    return;
+  }
+  if (state.editingJob) {
+    var eid = state.editingJob.id;
+    state.jobs = state.jobs.map(function(j) {
+      return j.id === eid ? Object.assign({}, f, {price: numericPrice, id: eid}) : j;
+    });
+  } else {
+    var duplicate = state.jobs.some(function(j) {
+      return j.clientId === f.clientId && j.date === f.date && j.time === f.time;
+    });
+    if (duplicate) { alert('A job already exists for this client at that date and time.'); return; }
+    state.jobs.push(Object.assign({}, f, {price: numericPrice, id: newId()}));
+  }
+  state.showJobForm = false;
+  state.editingJob  = null;
+  state.jobForm     = cloneObj(BLANK_JOB);
+  saveState();
+}
+
+function editJob(jobId) {
+  var job = null;
+  for (var i = 0; i < state.jobs.length; i++) {
+    if (state.jobs[i].id === jobId) { job = state.jobs[i]; break; }
+  }
+  if (!job) return;
+  state.editingJob  = job;
+  state.jobForm     = cloneObj(job);
+  state.showJobForm = true;
+  saveState();
+}
+
+function togglePaid(jobId) {
+  state.jobs = state.jobs.map(function(j) {
+    return j.id === jobId ? Object.assign({}, j, {paid: !j.paid}) : j;
+  });
+  saveState();
+}
+
+function deleteJob(jobId) {
+  if (confirm('Delete this job?')) {
+    state.jobs = state.jobs.filter(function(j) { return j.id !== jobId; });
+    saveState();
+  }
+}
+
+function rollOver() {
+  var today   = new Date().toISOString().split('T')[0];
+  var endDate = addMonths(today, SETTINGS.ROLL_AHEAD_MONTHS);
+  var newJobs = [];
+
+  state.jobs.forEach(function(job) {
+    if (job.repeat === 'none') return;
+    var intervalDays = REPEAT_INTERVALS[job.repeat];
+    var currentDate = job.date;
+    for (var safety = 0; safety < 500; safety++) {
+      var nextDate = addDays(currentDate, intervalDays);
+      if (nextDate > endDate) break;
+      var exists = state.jobs.some(function(j) {
+        return j.clientId === job.clientId && j.date === nextDate && j.time === job.time;
+      });
+      var alreadyQueued = newJobs.some(function(j) {
+        return j.clientId === job.clientId && j.date === nextDate && j.time === job.time;
+      });
+      if (!exists && !alreadyQueued) {
+        newJobs.push(Object.assign({}, job, {id: newId(), date: nextDate, paid: false}));
+      }
+      currentDate = nextDate;
+    }
+  });
+
+  if (newJobs.length === 0) { alert('All recurring jobs are already up to date.'); return; }
+  state.jobs = state.jobs.concat(newJobs);
+  alert('Added ' + newJobs.length + ' new job(s) up to ' + formatDate(endDate));
+  saveState();
+}
+
+// ── HTML builders ─────────────────────────────────────────────────────────────
+
+function jobBlockHTML(job, compact) {
+  var client = null;
+  for (var i = 0; i < state.clients.length; i++) {
+    if (state.clients[i].id === job.clientId) { client = state.clients[i]; break; }
+  }
+  if (!client) return '';
+  var cls = job.paid ? 'job-paid' : 'job-unpaid';
+  var id  = job.id;
+  if (compact) {
+    return '<div class="job-block ' + cls + '">' + job.time + ' - ' + client.name + '</div>';
+  }
+  return '<div class="job-block ' + cls + '">' +
+    '<strong>' + client.name + '</strong><br>' +
+    job.duration + 'hr - £' + Number(job.price).toFixed(2) + '<br>' +
+    '<small>Repeat: ' + (job.repeat !== 'none' ? job.repeat : 'One-off') + '</small><br>' +
+    '<button class="btn btn-sm" onclick="togglePaid(\'' + id + '\')">' + (job.paid ? 'Mark Unpaid' : 'Mark Paid') + '</button> ' +
+    '<button class="btn btn-warning btn-sm" onclick="editJob(\'' + id + '\')">Edit</button> ' +
+    '<button class="btn btn-danger btn-sm" onclick="deleteJob(\'' + id + '\')">Delete</button>' +
+    '</div>';
+}
+
+function render() {
+  var app = document.getElementById('app');
+
+  if (!state.authenticated) {
+    app.innerHTML =
+      '<div class="password-screen">' +
+      '<h2>A1 Cleaning Services</h2>' +
+      '<input type="password" id="pass" placeholder="Enter password">' +
+      '<button class="btn btn-primary" onclick="checkPassword()">Unlock</button>' +
+      '</div>';
+    document.getElementById('pass').addEventListener('input', function(e) { state.inputPass = e.target.value; });
+    document.getElementById('pass').addEventListener('keydown', function(e) { if (e.key==='Enter') checkPassword(); });
+    return;
+  }
+
+  var today = new Date();
+  var thisMonth = today.getMonth();
+  var thisYear  = today.getFullYear();
+  var total = 0, paidTotal = 0, monthTotal = 0, monthPaid = 0;
+  state.jobs.forEach(function(j) {
+    var p = Number(j.price || 0);
+    total += p;
+    if (j.paid) paidTotal += p;
+    var parts = j.date.split("-");
+    if (Number(parts[0]) === thisYear && Number(parts[1])-1 === thisMonth) {
+      monthTotal += p;
+      if (j.paid) monthPaid += p;
+    }
+  });
+  var outstanding = total - paidTotal;
+
+  var weekDays = [];
+  for (var i = 0; i < 7; i++) weekDays.push(addDays(state.weekStart, i));
+
+  var html =
+    '<div class="header-bar">' +
+    '<h1>A1 Cleaning Services</h1>' +
+    '<div class="button-group">' +
+    '<button class="btn ' + (state.view==='week' ? 'btn-success' : 'btn-primary') + '" onclick="state.view=\'week\'; saveState()">Week</button>' +
+    '<button class="btn ' + (state.view==='month' ? 'btn-success' : 'btn-primary') + '" onclick="state.view=\'month\'; saveState()">Month</button>' +
+    '<button class="btn btn-warning" onclick="rollOver()">Roll Over (3 months)</button>' +
+    '<button class="btn btn-info" onclick="exportData()">Backup</button>' +
+    '<label class="btn btn-purple" style="cursor:pointer">Restore <input type="file" accept=".json" onchange="importData(event)" style="display:none"></label>' +
+    '<button class="btn btn-danger" onclick="wipeAllData()">Wipe All Data</button>' +
+    '<button class="btn" style="background:white;color:#0f3b70" onclick="state.showClientForm=true; saveState()">+ Add Client</button>' +
+    '<button class="btn btn-success" onclick="state.showJobForm=true; saveState()">+ Add Job</button>' +
+    '</div></div>';
+
+  html +=
+    '<div class="summary-row">' +
+    '<div class="summary-card"><h4>This Month Income</h4><div style="font-size:1.3rem;font-weight:bold">£' + monthTotal.toFixed(2) + '</div><small style="color:#888">All time: £' + total.toFixed(2) + '</small></div>' +
+    '<div class="summary-card"><h4>This Month Paid</h4><div style="font-size:1.3rem;font-weight:bold;color:#24963f">£' + monthPaid.toFixed(2) + '</div><small style="color:#888">All time: £' + paidTotal.toFixed(2) + '</small></div>' +
+    '<div class="summary-card"><h4>This Month Outstanding</h4><div style="font-size:1.3rem;font-weight:bold;color:#dc2626">£' + (monthTotal-monthPaid).toFixed(2) + '</div><small style="color:#888">All time: £' + outstanding.toFixed(2) + '</small></div>' +
+    '</div>';
+
+  if (state.view === 'week') {
+    html += '<div class="week-nav">' +
+      '<button class="btn btn-primary" onclick="state.weekStart=addDays(state.weekStart,-7); saveState()">Previous Week</button>' +
+      '<strong>' + formatDate(weekDays[0]) + ' - ' + formatDate(weekDays[6]) + '</strong>' +
+      '<button class="btn btn-primary" onclick="state.weekStart=addDays(state.weekStart,7); saveState()">Next Week</button>' +
+      '</div><div style="overflow-x:auto"><table><thead><tr><th>Time</th>';
+    weekDays.forEach(function(d) {
+      html += '<th>' + parseLocal(d).toLocaleDateString('en-GB', {weekday:'short', day:'numeric'}) + '</th>';
+    });
+    html += '</tr></thead><tbody>';
+    TIME_SLOTS.forEach(function(slot) {
+      var t = formatTime(slot.hour, slot.mins);
+      html += '<tr><td style="background:#f0f6fc;font-weight:bold;white-space:nowrap">' + t + '</td>';
+      weekDays.forEach(function(d) {
+        html += '<td style="min-height:70px;padding:0.3rem;vertical-align:top">';
+        state.jobs.forEach(function(j) {
+          if (j.date === d && j.time === t) html += jobBlockHTML(j, false);
+        });
+        html += '</td>';
+      });
+      html += '</tr>';
+    });
+    html += '</tbody></table></div>';
+
+  } else {
+    var monthDays = getMonthDays(state.month.y, state.month.m);
+    var monthLabel = new Date(state.month.y, state.month.m, 1).toLocaleString('en-GB', {month:'long', year:'numeric'});
+    html += '<div class="week-nav">' +
+      '<button class="btn btn-primary" onclick="state.month.m--; if(state.month.m<0){state.month.m=11;state.month.y--;} saveState()">Previous Month</button>' +
+      '<strong>' + monthLabel + '</strong>' +
+      '<button class="btn btn-primary" onclick="state.month.m++; if(state.month.m>11){state.month.m=0;state.month.y++;} saveState()">Next Month</button>' +
+      '</div><div class="month-grid">';
+    ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].forEach(function(d) {
+      html += '<div class="month-day-header">' + d + '</div>';
+    });
+    monthDays.forEach(function(day) {
+      html += '<div class="month-day' + (day.current ? '' : ' other-month') + '">';
+      html += '<div style="font-weight:bold;margin-bottom:0.2rem">' + parseLocal(day.date).getDate() + '</div>';
+      var count = 0;
+      state.jobs.forEach(function(j) {
+        if (j.date === day.date && count < 2) { html += jobBlockHTML(j, true); count++; }
+      });
+      html += '</div>';
+    });
+    html += '</div>';
+  }
+
+  // Clients table
+  html += '<h3>All Clients</h3>';
+  if (state.clients.length === 0) {
+    html += '<p>No clients yet - click "+ Add Client" to get started.</p>';
+  } else {
+    html += '<table><thead><tr><th>Name</th><th>Address</th><th>Phone</th><th>Edit</th><th>Delete</th></tr></thead><tbody>';
+    state.clients.forEach(function(c) {
+      html += '<tr>' +
+        '<td>' + c.name + '</td>' +
+        '<td>' + c.address + '</td>' +
+        '<td>' + c.phone + '</td>' +
+        '<td><button class="btn btn-warning" onclick="editClient(\'' + c.id + '\')">Edit</button></td>' +
+        '<td><button class="btn btn-danger" onclick="deleteClient(\'' + c.id + '\')">Delete</button></td>' +
+        '</tr>';
+    });
+    html += '</tbody></table>';
+  }
+
+  // Client modal
+  if (state.showClientForm) {
+    var f = state.clientForm;
+    html += '<div class="modal"><div class="modal-content">' +
+      '<h3>' + (state.editingClient ? 'Edit Client' : 'Add New Client') + '</h3>' +
+      '<input type="text"  id="cf_name"    value="' + f.name    + '" placeholder="Full Name">' +
+      '<input type="text"  id="cf_address" value="' + f.address + '" placeholder="Full Address">' +
+      '<input type="tel"   id="cf_phone"   value="' + f.phone   + '" placeholder="Phone Number">' +
+      '<input type="email" id="cf_email"   value="' + f.email   + '" placeholder="Email (optional)">' +
+      '<textarea id="cf_notes" rows="2" placeholder="Notes">' + f.notes + '</textarea>' +
+      '<div style="text-align:right;margin-top:0.8rem">' +
+      '<button class="btn" onclick="state.showClientForm=false; saveState()">Cancel</button> ' +
+      '<button class="btn btn-primary" onclick="collectAndSaveClient()">Save Client</button>' +
+      '</div></div></div>';
+  }
+
+  // Job modal
+  if (state.showJobForm) {
+    var jf = state.jobForm;
+    var durations = [0.5,1,1.5,2,2.5,3,4,5,6,8,10,12];
+    function durLabel(v) { return v===0.5 ? '30 mins' : v===8 ? '8 hr Deep Clean' : v+' hr'; }
+
+    var clientOpts = '<option value="">-- Select Client --</option>';
+    state.clients.forEach(function(c) {
+      clientOpts += '<option value="' + c.id + '"' + (c.id===jf.clientId?' selected':'') + '>' + c.name + '</option>';
+    });
+    var timeOpts = '<option value="">-- Start Time --</option>';
+    TIME_SLOTS.forEach(function(s) {
+      var t = formatTime(s.hour, s.mins);
+      timeOpts += '<option value="' + t + '"' + (t===jf.time?' selected':'') + '>' + t + '</option>';
+    });
+    var durOpts = '';
+    durations.forEach(function(v) {
+      durOpts += '<option value="' + v + '"' + (v===jf.duration?' selected':'') + '>' + durLabel(v) + '</option>';
+    });
+    var methodOpts = '';
+    ['Cash','Card','Bank Transfer'].forEach(function(m) {
+      methodOpts += '<option value="' + m + '"' + (m===jf.method?' selected':'') + '>' + m + '</option>';
+    });
+    var repeatOpts = '';
+    [['none','One-off'],['weekly','Weekly'],['fortnightly','Fortnightly'],['monthly','Monthly']].forEach(function(r) {
+      repeatOpts += '<option value="' + r[0] + '"' + (r[0]===jf.repeat?' selected':'') + '>' + r[1] + '</option>';
+    });
+
+    html += '<div class="modal"><div class="modal-content">' +
+      '<h3>' + (state.editingJob ? 'Edit Job' : 'Add New Job') + '</h3>' +
+      '<select id="jf_client">' + clientOpts + '</select>' +
+      '<div class="form-row">' +
+      '<div class="form-col"><input type="date" id="jf_date" value="' + jf.date + '"></div>' +
+      '<div class="form-col"><select id="jf_time">' + timeOpts + '</select></div>' +
+      '</div>' +
+      '<div class="form-row">' +
+      '<div class="form-col"><select id="jf_duration">' + durOpts + '</select></div>' +
+      '<div class="form-col"><input type="number" id="jf_price" step="0.01" min="0" placeholder="Price £" value="' + jf.price + '"></div>' +
+      '</div>' +
+      '<div class="form-row">' +
+      '<div class="form-col"><select id="jf_method">' + methodOpts + '</select></div>' +
+      '<div class="form-col"><select id="jf_repeat">' + repeatOpts + '</select></div>' +
+      '</div>' +
+      '<textarea id="jf_notes" rows="2" placeholder="Job notes">' + jf.notes + '</textarea>' +
+      '<div style="text-align:right;margin-top:0.8rem">' +
+      '<button class="btn" onclick="state.showJobForm=false; saveState()">Cancel</button> ' +
+      '<button class="btn btn-success" onclick="collectAndSaveJob()">Save Job</button>' + '<button class="btn" style="background:#25D366; color:white; margin-left:8px;" onclick="sendWhatsApp()">WhatsApp</button>' +
+      '</div></div></div>';    }
+
+  app.innerHTML = html;
+}
+
+// Collect form values from DOM then save — avoids oninput timing issues
+function collectAndSaveClient() {
+  state.clientForm.name    = document.getElementById('cf_name').value;
+  state.clientForm.address = document.getElementById('cf_address').value;
+  state.clientForm.phone   = document.getElementById('cf_phone').value;
+  state.clientForm.email   = document.getElementById('cf_email').value;
+  state.clientForm.notes   = document.getElementById('cf_notes').value;
+  saveClient();
+}
+
+function collectAndSaveJob() {
+  state.jobForm.clientId = document.getElementById('jf_client').value;
+  state.jobForm.date     = document.getElementById('jf_date').value;
+  state.jobForm.time     = document.getElementById('jf_time').value;
+  state.jobForm.duration = Number(document.getElementById('jf_duration').value);
+  state.jobForm.price    = document.getElementById('jf_price').value;
+  state.jobForm.method   = document.getElementById('jf_method').value;
+  state.jobForm.repeat   = document.getElementById('jf_repeat').value;
+  state.jobForm.notes    = document.getElementById('jf_notes').value;
+  saveJob();
+}
+
+
+render();
+
+function sendWhatsApp(){const p="447395666125";const m=encodeURIComponent("Hi, just confirming your cleaning booking");window.open(`https://wa.me/${p}?text=${m}`,"_blank")}
+
+</script>
+</body>
+</html>
