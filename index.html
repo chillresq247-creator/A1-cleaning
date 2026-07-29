@@ -417,7 +417,7 @@ function render() {
     weekDays.forEach(function(d) {
       var dayBookings = state.bookings.filter(function(b){ return b.date===d; });
       var dayLabel = parseLocal(d).toLocaleDateString('en-GB', {weekday:'long', day:'numeric', month:'short'});
-      html += '<tr><td style="background:#fff0f5;font-weight:bold;white-space:nowrap;width:140px">' + dayLabel + '</td>';
+      html += '<tr><td style="background:#1a1a2e;color:#f5c518;font-weight:bold;white-space:nowrap;width:160px;padding:0.5rem;border-right:2px solid #f5c518">' + dayLabel + '</td>';
       html += '<td style="padding:0.4rem">';
       if (dayBookings.length === 0) {
         html += '<span style="color:#ccc;font-size:0.8rem">No bookings</span>';
